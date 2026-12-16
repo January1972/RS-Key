@@ -1,0 +1,40 @@
+name: Build Custom TENSTAR RS-Key
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: 'Тег або гілка (наприклад, v0.4.11 або main)'
+        required: true
+        default: 'v0.4.11'
+      presence_pin:
+        description: 'GPIO пін для TTP223'
+        required: true
+        default: '15'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref }}
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Build firmware
+        run: |
+          nix develop --command bash -c "
+            BOARD=tenstar-usb \
+            PRESENCE_PIN=${{ inputs.presence_pin }} \
+            PRESENCE_ACTIVE_HIGH=1 \
+            bash scripts/build.sh
+          "
+
+      - name: Upload UF2 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs-key-tenstar-${{ inputs.git_ref }}-gp${{ inputs.presence_pin }}
+          path: target/trustzone/combined.uf2
