@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       git_ref:
-        description: 'Тег або гілка (наприклад, v0.4.11 або main)'
+        description: 'Тег або гілка (v0.4.11)'
         required: true
         default: 'v0.4.11'
       presence_pin:
@@ -26,15 +26,28 @@ jobs:
 
       - name: Build firmware
         run: |
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
           nix develop --command bash -c "
-            BOARD=tenstar-usb \
-            PRESENCE_PIN=${{ inputs.presence_pin }} \
-            PRESENCE_ACTIVE_HIGH=1 \
-            bash scripts/build.sh
+            set -e
+            export BOARD=tenstar-usb
+            export PRESENCE_PIN=${{ inputs.presence_pin }}
+            export PRESENCE_ACTIVE_HIGH=1
+            if [ -f scripts/build.sh ]; then
+              bash scripts/build.sh
+              cp target/trustzone/combined.uf2 firmware.uf2
+            else
+              cargo build --release -p firmware
+              if [ -f scripts/pt.sh ]; then
+                bash scripts/pt.sh target/thumbv8m.main-none-eabihf/release/firmware firmware-pt.elf
+                picotool uf2 convert firmware-pt.elf -t elf firmware.uf2
+              else
+                picotool uf2 convert target/thumbv8m.main-none-eabihf/release/firmware -t elf firmware.uf2
+              fi
+            fi
           "
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
           name: rs-key-tenstar-${{ inputs.git_ref }}-gp${{ inputs.presence_pin }}
-          path: target/trustzone/combined.uf2
+          path: firmware.uf2
